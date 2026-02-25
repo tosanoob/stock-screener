@@ -1,0 +1,81 @@
+version: "3.12"
+
+# ── External services đang chạy sẵn ─────────────────────────────────────────
+# postgres_db  : postgres:latest  - host port 5300 → container 5432
+# redis_db     : redis:latest     - host port 6379 → container 6379
+#
+# Backend/Celery kết nối qua host.docker.internal để "ra ngoài" Docker bridge
+# và tới các container đó qua host port.
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: stock_backend
+    env_file: .env
+    environment:
+      # Dùng port 5300 vì postgres_db expose ra host qua port đó
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-stockuser}:${POSTGRES_PASSWORD:-stockpass}@host.docker.internal:5300/${POSTGRES_DB:-stockdb}
+      DATABASE_URL_SYNC: postgresql+psycopg2://${POSTGRES_USER:-stockuser}:${POSTGRES_PASSWORD:-stockpass}@host.docker.internal:5300/${POSTGRES_DB:-stockdb}
+      REDIS_URL: redis://host.docker.internal:6379/0
+      CELERY_BROKER_URL: redis://host.docker.internal:6379/0
+      CELERY_RESULT_BACKEND: redis://host.docker.internal:6379/1
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+
+  celery_worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: stock_celery_worker
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-stockuser}:${POSTGRES_PASSWORD:-stockpass}@host.docker.internal:5300/${POSTGRES_DB:-stockdb}
+      DATABASE_URL_SYNC: postgresql+psycopg2://${POSTGRES_USER:-stockuser}:${POSTGRES_PASSWORD:-stockpass}@host.docker.internal:5300/${POSTGRES_DB:-stockdb}
+      REDIS_URL: redis://host.docker.internal:6379/0
+      CELERY_BROKER_URL: redis://host.docker.internal:6379/0
+      CELERY_RESULT_BACKEND: redis://host.docker.internal:6379/1
+    volumes:
+      - ./backend:/app
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command: celery -A celery_worker worker --loglevel=info -Q default,backtest -c 4
+
+  celery_beat:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: stock_celery_beat
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-stockuser}:${POSTGRES_PASSWORD:-stockpass}@host.docker.internal:5300/${POSTGRES_DB:-stockdb}
+      DATABASE_URL_SYNC: postgresql+psycopg2://${POSTGRES_USER:-stockuser}:${POSTGRES_PASSWORD:-stockpass}@host.docker.internal:5300/${POSTGRES_DB:-stockdb}
+      REDIS_URL: redis://host.docker.internal:6379/0
+      CELERY_BROKER_URL: redis://host.docker.internal:6379/0
+      CELERY_RESULT_BACKEND: redis://host.docker.internal:6379/1
+    volumes:
+      - ./backend:/app
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command: celery -A celery_worker beat --loglevel=info --scheduler celery.beat.PersistentScheduler
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: stock_frontend
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend/src:/app/src
+    depends_on:
+      - backend

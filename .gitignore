@@ -1,0 +1,11 @@
+.bat
+.ps1
+.sh
+.env
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.venv/
+.next/
+node_modules/

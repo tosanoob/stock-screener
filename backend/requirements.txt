@@ -1,0 +1,28 @@
+# Web framework
+fastapi
+uvicorn[standard]
+
+# Database
+sqlalchemy[asyncio]
+asyncpg
+alembic
+psycopg2-binary
+
+# Task queue
+celery[redis]
+redis
+
+# Data / Analysis
+vnstock==3.4.2
+pandas
+pandas-ta
+numpy
+
+# Backtesting
+backtesting
+
+# Utilities
+pydantic-settings
+httpx
+python-dotenv
+loguru
